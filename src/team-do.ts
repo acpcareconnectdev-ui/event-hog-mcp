@@ -16,6 +16,7 @@ import { respond } from "./index";
 import { withCurrentEvent } from "./events";
 import { handleCapture } from "./slides";
 import { handleUpload } from "./uploads";
+import { handleDashboard } from "./dashboard";
 import { MIGRATIONS } from "./migrations.generated";
 
 const TEAM_ID = /^[a-f0-9]{10}$/;
@@ -36,6 +37,10 @@ export class Team extends DurableObject<Env> {
 
   async capture(request: Request, team: string, token: string): Promise<Response> {
     return handleCapture(request, await withCurrentEvent(this.teamEnv(team)), token);
+  }
+
+  async dashboard(request: Request, team: string, token: string): Promise<Response> {
+    return handleDashboard(request, await withCurrentEvent(this.teamEnv(team)), token);
   }
 
   async upload(request: Request, team: string, token: string): Promise<Response> {
@@ -69,6 +74,7 @@ export function teamEnv(env: Env, team: string, db: LocalD1): Env {
     BRAIN: undefined,
     SKILLS_REPO: "",
     CONTEXT_DEV_API_KEY: undefined,
+    ANTHROPIC_API_KEY: env.SCORING_FOR_TEAMS === "on" ? env.ANTHROPIC_API_KEY : undefined,
   };
 }
 

@@ -24,6 +24,8 @@ import { UPLOAD_TOOLS, UPLOAD_HANDLERS, handleUpload, uploadTeam } from "./uploa
 import { TEAM_TOOLS, OPERATOR_TOOLS, TEAM_HANDLERS, personForKey, personForCaptureToken, allPeople, selfServeOpen, looksSelfServe, SignupsPaused, teamName } from "./team";
 import type { Team } from "./team-do";
 import { SESSION_TOOLS, SESSION_HANDLERS } from "./sessions";
+import { SCORING_TOOLS, SCORING_HANDLERS } from "./scoring";
+import { DASHBOARD_TOOLS, DASHBOARD_HANDLERS, handleDashboard } from "./dashboard";
 import { ONBOARDING_TOOLS, ONBOARDING_HANDLERS, ONBOARDING_PROMPTS } from "./onboarding";
 import { ENRICH_TOOLS, ENRICH_HANDLERS } from "./enrich";
 import { SUGGESTION_TOOLS, SUGGESTION_HANDLERS, NEXT_STEPS } from "./suggestions";
@@ -56,6 +58,12 @@ export interface Env {
   HOME_TEAM_NAME?: string;
   /** Secret: context.dev key behind enrich_people. Without it the tool says to use web search. */
   CONTEXT_DEV_API_KEY?: string;
+  /** Secret: Claude API key for the scoring agent (score_people). Without it, the chat's own model judges. */
+  ANTHROPIC_API_KEY?: string;
+  /** The scoring agent's model (default claude-opus-5-5). */
+  SCORING_MODEL?: string;
+  /** "on": teams other than home use the scoring agent on this deployment's key too. Off by default: it's paid. */
+  SCORING_FOR_TEAMS?: string;
   /** One Durable Object per team other than home: its database and its tool calls. */
   TEAM: DurableObjectNamespace;
   // Set only inside a team's Durable Object (team-do.ts teamEnv):
@@ -125,6 +133,7 @@ How to use it:
 - Contacts__Met.csv at the workspace root lists everyone the team met, regenerated on every log_contact; contacts_csv rebuilds and returns it. Attendee lists in prep/ are reference, not contacts: never log someone as a contact from an attendee list alone.
 - add_note is for anything that isn't one person: a session takeaway, a theme from the floor, an idea.
 - recent_activity shows what teammates logged and when.
+- Scoring: everyone researched or targeted at an event can be scored 0-100 for fit with what the team is there to do. First agree the goal and 3 to 5 weighted criteria with the person (set_scoring_project; each criterion says what a 10 looks like). Save research about people with sources (save_research), then run score_people: with the server's key it researches and judges them itself; without one it hands you a batch to rate 0 to 10 per criterion, which you save with save_scores. Code works out the totals from the weights. ranked_people answers "who should I find next?" best fit first; record_outcome keeps what came of each person. dashboard_link gives a person their read-only dashboard page.
 - Locations are human-defined and nested (define_location); a person or org can have many (link_location), and who_is_in finds everyone inside a place, nested places included.
 - query_crm answers structured questions (who at an org have we met, which orgs relate to which, open follow-ups) from the team's agnostic-crm database, which log_contact keeps in step with the files.
 - CRM: contacts start as hubspot_status pending. If the user has a HubSpot connector, crm_queue lists what's pending: everyone the team met by default, or only the contacts certain people met with met_by (["me"], or ["me", "Michael"]). Each pending contact shows who logged it and their HubSpot email: make that HubSpot user the contact owner (find them with search_owners by that email). Propose the HubSpot records, create them only after the user approves, then call mark_crm_synced with the HubSpot ID. crm_queue also lists conversations not yet in HubSpot: log each as a completed meeting associated with the contact (owned by whoever had it) and each follow-up as a task, then call mark_touchpoints_synced with their IDs. Never mark something synced that wasn't created.
@@ -150,6 +159,11 @@ export default {
     if (capture) {
       const team = (await personForCaptureToken(env, capture[1]))?.person.team;
       return team ? teamStub(env, team).capture(request, team, capture[1]) : handleCapture(request, await withCurrentEvent(env), capture[1]);
+    }
+    const dash = url.pathname.match(/^\/dashboard\/([a-f0-9]{32})\/?$/);
+    if (dash) {
+      const team = (await personForCaptureToken(env, dash[1]))?.person.team;
+      return team ? teamStub(env, team).dashboard(request, team, dash[1]) : handleDashboard(request, await withCurrentEvent(env), dash[1]);
     }
     const match = url.pathname.match(/^\/mcp\/([A-Za-z0-9_-]{16,})\/?$/);
 
@@ -197,7 +211,7 @@ export default {
 };
 
 // The RPC methods of a team's Durable Object (team-do.ts).
-type TeamStub = Pick<Team, "call" | "capture" | "upload">;
+type TeamStub = Pick<Team, "call" | "capture" | "upload" | "dashboard">;
 const teamStub = (env: Env, team: string) => env.TEAM.getByName(team) as unknown as TeamStub;
 
 function rpcResponse(payload: unknown): Response {
@@ -881,7 +895,7 @@ const BASE_TOOLS = [
   },
 ];
 
-const TOOLS = [...ONBOARDING_TOOLS, ...SUGGESTION_TOOLS, ...ENRICH_TOOLS, ...BASE_TOOLS, ...CRM_TOOLS, ...LOCATION_TOOLS, ...SKILL_TOOLS, ...STARTER_TOOLS, ...SLIDE_TOOLS, ...BRAND_TOOLS, ...EVENT_TOOLS, ...UPLOAD_TOOLS, ...TEAM_TOOLS, ...SESSION_TOOLS];
+const TOOLS = [...ONBOARDING_TOOLS, ...SUGGESTION_TOOLS, ...ENRICH_TOOLS, ...BASE_TOOLS, ...CRM_TOOLS, ...LOCATION_TOOLS, ...SKILL_TOOLS, ...STARTER_TOOLS, ...SLIDE_TOOLS, ...BRAND_TOOLS, ...EVENT_TOOLS, ...UPLOAD_TOOLS, ...TEAM_TOOLS, ...SESSION_TOOLS, ...SCORING_TOOLS, ...DASHBOARD_TOOLS];
 
 // Most tools answer in text; a few (view_slide) return MCP content blocks, e.g. an image.
 export type Handler = (args: any, env: Env, person: Person) => Promise<string | { content: any[] }>;
@@ -902,6 +916,8 @@ const HANDLERS: Record<string, Handler> = {
   ...UPLOAD_HANDLERS,
   ...TEAM_HANDLERS,
   ...SESSION_HANDLERS,
+  ...SCORING_HANDLERS,
+  ...DASHBOARD_HANDLERS,
   async whoami(_args, env, person) {
     const [primary, ...others] = identities(person);
     const also = others.length ? ` Also known as: ${others.join(", ")}.` : "";
