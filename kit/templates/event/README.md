@@ -19,6 +19,8 @@ overwritten.
 - `flash-cards/`: the shared deck, one file per term (acronyms, vocabulary,
   concepts, market standards) that came up at the event.
 - `exports/`: CRM import files, for when the CRM connection isn't working.
+- `sessions/`: what each chat worked out (decisions, findings, open questions,
+  to-dos), saved so the next chat and teammates' agents start from it.
 
 ## How to use it from Claude or Codex
 

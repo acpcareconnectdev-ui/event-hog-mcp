@@ -7,6 +7,7 @@
 import type { Env, Handler, Person } from "./index";
 import { DIR, read, write, slug, now } from "./index";
 import { captureToken } from "./slides";
+import { sessionDigest } from "./sessions";
 import { ensureInstance, ensureOrg, findPerson } from "./crm";
 import { saveProfile as saveConnectorProfile, teamName } from "./team";
 
@@ -380,7 +381,9 @@ export const ONBOARDING_HANDLERS: Record<string, Handler> = {
     const emailAsk = noEmail
       ? "\nNo work email saved for them. Ask for it once, in passing (save_my_profile email): without it, contacts they log can't be assigned to them in a CRM. Don't press if they skip it."
       : "";
-    return `${intro}\nPhase: ${phase}${guessed}.${emailAsk}\n\n${body}`;
+    const memory = await sessionDigest(env, i.slug);
+    const memoryLine = memory ? `\n\n${memory}\nCall catch_up before starting new work, so this chat builds on what's saved.` : "";
+    return `${intro}\nPhase: ${phase}${guessed}.${emailAsk}\n\n${body}${memoryLine}`;
   },
 
   async save_my_profile(args, env, person) {
