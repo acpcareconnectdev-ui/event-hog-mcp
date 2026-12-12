@@ -59,4 +59,7 @@
   //                        database on the first request; delete it after that.
   //   ACCOUNT_ID           only used to build a remote URL if info() doesn't return one
   //   CONTEXT_DEV_API_KEY  optional; turns on enrich_people
+  //   ANTHROPIC_API_KEY    optional; the scoring agent (score_people researches and scores by itself).
+  //                        Without it the chat's own model judges. Home team only unless the var
+  //                        SCORING_FOR_TEAMS is "on". SCORING_MODEL (a var) overrides claude-opus-5-5.
 }

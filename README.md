@@ -235,6 +235,7 @@ deployment's own context.dev credits, works only for the home team.
 | `GET /media/<key>` | Public files from the bucket. HTML is served with a CSP sandbox: no scripts, no forms |
 | `/capture/<token>` | A person's camera page for slide photos. The token is derived from their key |
 | `PUT /upload/<ticket>` | A one-time, 15-minute upload link minted by `upload_link` |
+| `GET /dashboard/<token>` | A person's read-only team dashboard: everyone ranked by fit score, who met whom today, open to-dos, saved chats. Same token as their camera page; `dashboard_link` gives it out |
 
 ### The kit
 
@@ -322,6 +323,25 @@ carries contacts only.
 
 **Starters:** `save_flash_cards`, `flash_cards`, `save_draft`,
 `add_to_draft`, `drafts`.
+
+**Memory across chats:** `save_session` keeps what a chat worked out
+(decisions, findings with sources, open questions, to-dos) under `sessions/`;
+`catch_up` starts the next chat, anyone's, from it. `get_started` mentions
+saved work.
+
+**Scoring:** `set_scoring_project` saves the goal and 2 to 8 weighted
+criteria (what a 10 looks like for each). `save_research` keeps what was found
+about people, with sources. `score_people` runs the judge over everyone
+researched or targeted: with `ANTHROPIC_API_KEY` set, the server's own scoring
+agent researches (web search) and rates each person; without it, the chat's
+model gets a batch to rate and answers with `save_scores`. The judge rates each
+criterion 0 to 10 with a reason and an opener; code, not the model, works out
+the 0-100 total from the weights, so totals are reproducible and a weight
+change re-ranks everyone at once without re-judging. `ranked_people` lists
+them best fit first (80+ must find, 60-79 good to meet) with who has met
+them. `record_outcome` keeps what came of each person (met, meeting booked,
+opportunity, won, no fit), so the weights can later be checked against what
+worked. `dashboard_link` gives a person their dashboard page.
 
 ## What the server guarantees, and what it only asks Claude to do
 

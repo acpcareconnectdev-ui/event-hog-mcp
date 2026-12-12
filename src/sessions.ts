@@ -63,7 +63,7 @@ function parseSession(path: string, text: string): Session {
   };
 }
 
-async function sessions(ws: Workspace): Promise<Session[]> {
+export async function sessions(ws: Workspace): Promise<Session[]> {
   const out: Session[] = [];
   for (const f of await walk(ws, SESSIONS)) {
     if (!f.endsWith(".md")) continue;
@@ -73,7 +73,7 @@ async function sessions(ws: Workspace): Promise<Session[]> {
 }
 
 /** To-dos and questions still open across all sessions, newest first, with where each came from. */
-function openItems(all: Session[]) {
+export function openItems(all: Session[]) {
   const closed = new Set(all.flatMap((s) => s.resolved.map(key)));
   const seen = new Set<string>();
   const pick = (field: "todos" | "questions") =>
